@@ -22,23 +22,19 @@
 {\LARGE\bfseries Territory Capture\par}
 {\Large Rendszerterv és telepítési dokumentáció\par}
 Szoftverarchitektúrák (VIAUMA21)\par
-Dokumentumverzió: 1.0\quad Állapotfelvétel: 2026. november 27.\par
-Vizsgált forrásverzió: \code{268cd38}
 \end{center}
 \setcounter{tocdepth}{1}
 \tableofcontents
 \newpage
 
-\section{Bevezetés és a dokumentum hatóköre}
-A Territory Capture helyi, körökre osztott területfoglaló játék. Kettő--négy résztvevő ugyanabban a böngészőben, egymást váltva játszik egy hexagonális pályán; gépi ellenfelek is beállíthatók. A játékos a területe színének megváltoztatásával foglal el új mezőket. A cél a legnagyobb terület megszerzése.
+\section{Bevezetés}
+A Territory Capture böngészőben játszható, körökre osztott stratégiai játék, amelyben a résztvevők egy hexagonális pálya mezőiért versenyeznek. A játékosok saját területük színét változtatva foglalják el a hozzájuk kapcsolódó, azonos színű semleges mezőket. A cél, hogy a pálya teljes felosztásakor ők birtokolják a legnagyobb területet.
 
-Ez a dokumentum a rendszer felépítését, tervezési döntéseit, adatmodelljét, működését, tesztelését és telepítését ismerteti. Fejlesztőknek és a rendszer műszaki értékelőinek szól; a futtatási és használati részek a bemutatást és az üzemeltetést is támogatják. A funkciók részletes elfogadási alapja a külön \code{docs/specification.tex} követelményspecifikáció. Ez a rendszerterv nem helyettesíti azt.
+Egy játszmában kettő--négy résztvevő játszhat egymás után, ugyanazon az eszközön. Az emberi játékosok mellett gépi ellenfelek is beállíthatók. Az alkalmazás megjeleníti az aktuális játékállást és a pontszámokat, vezérli a körök sorrendjét, majd a játszma végén kihirdeti a győztest vagy a döntetlent. A játékállás helyben menthető, így a megkezdett játszma a böngésző bezárása után is folytatható.
 
-A szerkezet a házifeladat-útmutató 4.1. és 5.2. pontját követi: architekturális tervet, részletes réteg- és funkcióleírást, magyarázó ábrákat, telepítési útmutatót, befejezést és továbbfejlesztési lehetőségeket tartalmaz. A statikus, dinamikus és telepítési nézetet a dokumentálási előadás szempontjai alapján külön kezeli. A jelenlegi implementáció korlátait a \ref{sec:limits}. szakasz rögzíti; a tervezett viselkedést nem tekinti automatikusan megvalósítottnak.
-
-\section{Rendszerkörnyezet és funkcionális áttekintés}
-\subsection{Platform és rendszerhatár}
-Az alkalmazás C\# nyelven, .NET~10 platformon, standalone Blazor WebAssembly alkalmazásként működik. A játéklogika a böngészőben fut, az aktív állapotot a controller a böngésző memóriájában tartja. A statikus HTTP(S)-kiszolgáló az alkalmazás fájljait szolgálja ki; nem játékvezérlő backend. Nincs központi adatbázis, bejelentkezés vagy hálózati többjátékos mód. A böngésző JavaScript-interoppal elért \code{localStorage} tárolja az egyetlen mentést.
+\section{A Tech Stack és áttekintés}
+\subsection{Platform}
+Az alkalmazás C\# nyelven, .NET~10 platformon, standalone Blazor WebAssembly alkalmazásként működik. A játéklogika a böngészőben fut, az aktív állapotot a controller a böngésző memóriájában tartja. A statikus HTTP(S)-kiszolgáló az alkalmazás fájljait szolgálja ki, nem játékvezérlő backend. Nincs központi adatbázis, bejelentkezés vagy hálózati többjátékos mód. A böngésző JavaScript API-n keresztül elért \code{localStorage} tárolja az egyetlen mentést.
 
 A célkörnyezet asztali Chrome és Edge, legalább 1280~$\times$~720-as ablakmérettel. Ez célplatform-meghatározás, nem a böngészőkben elvégzett elfogadási teszt igazolása. A felhasználónak nem kell .NET SDK-t telepítenie; az SDK a forrás fordításához szükséges.
 
@@ -46,14 +42,14 @@ A célkörnyezet asztali Chrome és Edge, legalább 1280~$\times$~720-as ablakm�
 \begin{tikzpicture}[font=\small,box/.style={draw,rounded corners,align=center,text width=36mm,minimum height=13mm},a/.style={-{Latex}}]
 \node[box] (host) at (0,0) {Statikus HTTP(S)-host\\HTML, CSS, .NET/WASM};
 \node[box] (browser) at (5.6,0) {Böngésző\\UI, controller, szabályok};
-\node[box] (storage) at (11.2,0) {Böngésző localStorage\\egy JSON-pillanatkép};
+\node[box] (storage) at (11.2,0) {Böngésző localStorage\\egy JSON-snapshot};
 \draw[a] (host)--node[above]{fájlletöltés}(browser);
 \draw[Latex-Latex] (browser)--node[above]{JS interop}(storage);
 \end{tikzpicture}
 \caption{Telepítési és futtatási környezet. A böngészőn belüli modulok nem külön szerverek.}
 \end{figure}
 
-\subsection{Követelmények és megvalósító komponensek}
+\subsection{Követelmények és komponensek}
 \begin{tabularx}{\linewidth}{@{}lYY@{}}\toprule
 Azonosító & Funkció & Megvalósítás fő helye \\\midrule
 F01 / UC01 & Játszma indítása, résztvevők & Web beállítások; Application indítás; Rules generálás.\\
@@ -70,7 +66,7 @@ A pálya 12 oszlopból és 10 sorból, összesen 120 mezőből áll. A hat szín
 
 \section{Architekturális nézetek és döntések}
 \subsection{Logikai rétegek és projektfüggőségek}
-A rendszer legalább három logikai réteget különít el: megjelenítés, alkalmazásvezérlés és játéklogika. Ezeket infrastruktúra-adapter és közös Contracts assembly egészíti ki. A projekt és a réteg fogalma nem azonos: öt produkciós projekt van, de a Contracts nem külön üzleti feldolgozási lépcső.
+A rendszer legalább három logikai réteget különít el: megjelenítés, alkalmazásvezérlés és játéklogika. Ezeket infrastruktúra-adapter és közös Contracts assembly egészíti ki. A projekt és a réteg fogalma nem azonos: öt production projekt van, de a Contracts nem külön üzleti feldolgozási lépcső.
 
 \begin{figure}[htbp]\centering
 \begin{tikzpicture}[font=\small,box/.style={draw,rounded corners,align=center,text width=38mm,minimum height=12mm},a/.style={-{Latex}}]
@@ -78,7 +74,7 @@ A rendszer legalább három logikai réteget különít el: megjelenítés, alka
 \node[box] (app) at (-5,-2) {Application\\játszmavezérlés};
 \node[box] (rules) at (0,-2) {Rules\\játékszabályok};
 \node[box] (infra) at (5,-2) {Infrastructure\\stratégia, tárolás};
-\node[box] (contracts) at (0,-4.3) {Contracts\\recordok, interfészek};
+\node[box] (contracts) at (0,-4.3) {Contracts\\recordok, interface-ek};
 \draw[a] (web)--(app);\draw[a] (web)--(rules);\draw[a] (web)--(infra);
 \draw[a] (web.west)--(-7.6,0)--(-7.6,-4.3)--(contracts.west);
 \draw[a] (app)--(contracts);\draw[a] (rules)--(contracts);\draw[a] (infra)--(contracts);
@@ -87,25 +83,25 @@ A rendszer legalább három logikai réteget különít el: megjelenítés, alka
 \label{fig:dependencies}
 \end{figure}
 
-A Web azért hivatkozik a konkrét implementációs projektekre is, mert a \code{Program.cs} a composition root: itt történik az interfészek és implementációk DI-regisztrációja. Az Application a \code{IGameRules}, \code{IComputerStrategy} és \code{IGameSaveStore} interfészeket ismeri a Contracts projekten keresztül, nem a Rules és Infrastructure konkrét osztályait. A fordítási gráf ezért eltér a futásidejű hívások útjától.
+A Web azért hivatkozik a konkrét implementációs projektekre is, mert a \code{Program.cs} a composition root: itt történik az interface-ek és implementációk DI-regisztrációja. Az Application a \code{IGameRules}, \code{IComputerStrategy} és \code{IGameSaveStore} interface-eket ismeri a Contracts projekten keresztül, nem a Rules és Infrastructure konkrét osztályait. A fordítási gráf ezért eltér a futásidejű hívások útjától.
 
 \begin{tabularx}{\linewidth}{@{}lY@{}}\toprule
 Projekt & Felelősség és fontos fájlok \\\midrule
-Contracts & \code{RulesContracts.cs}: állapot és szabályinterfész; \code{ApplicationContracts.cs}: view és facade; \code{PersistenceContracts.cs}: stratégia, snapshot, tárolási port.\\
-Rules & A \code{GameRules} partial osztály fájljai: Generation, Moves, Summary és Validation. A \code{GameRules.cs} az interfész-megvalósítást deklarálja. A fájlbontás egy osztályt rendez témákra, nem külön szolgáltatásokat hoz létre.\\
+Contracts & \code{RulesContracts.cs}: állapot és szabályinterface; \code{ApplicationContracts.cs}: view és facade; \code{PersistenceContracts.cs}: stratégia, snapshot, tárolási port.\\
+Rules & A \code{GameRules} partial osztály fájljai: Generation, Moves, Summary és Validation. A \code{GameRules.cs} az interface implementációját deklarálja. A fájlbontás egy osztályt rendez témákra, nem külön szolgáltatásokat hoz létre.\\
 Application & \code{GameController.cs}: az aktív session, parancsfogadás, view-előállítás, gépi ciklus és mentés/folytatás vezérlése.\\
-Infrastructure & \code{GreedyComputerStrategy.cs}; \code{BrowserGameSaveStore.cs}; az aktív \code{GameSnapshotJsonCodec.cs}; DI-extension. A külön \code{GameSnapshotCodec.cs} a jelenlegi produkciós tárolási útvonalon nincs használatban.\\
+Infrastructure & \code{GreedyComputerStrategy.cs}; \code{BrowserGameSaveStore.cs}; az aktív \code{GameSnapshotJsonCodec.cs}; DI-extension. A külön \code{GameSnapshotCodec.cs} a jelenlegi production tárolási útvonalon nincs használatban.\\
 Web & \code{App.razor}: képernyők, eseménykezelők és SVG; \code{Program.cs}: DI; \code{wwwroot}: HTML, CSS és statikus tartalom.\\\bottomrule
 \end{tabularx}
 
 \subsection{Miért ez az architektúra?}
-\textbf{Rétegezés és interfészek.} A foglalási algoritmusnak nincs szüksége böngészőre, a UI-nak pedig nem kell ismernie a bejárás részleteit. Az elkülönítés lehetővé teszi a szabályok és a vezérlés célzott tesztelését, és csökkenti egy módosítás hatását. Az interfészeken átadott függőségek a dependency inversion elvét követik. A többlet néhány kis interfész és adatobjektum; ennél a méretnél külön hálózati szolgáltatások működtetése nem lenne indokolt.
+\textbf{Rétegezés és interface-ek.} A foglalási algoritmusnak nincs szüksége böngészőre, a UI-nak pedig nem kell ismernie a bejárás részleteit. Az elkülönítés lehetővé teszi a szabályok és a vezérlés célzott tesztelését, és csökkenti egy módosítás hatását. Az interface-eken átadott függőségek a dependency inversion elvét követik. A többlet néhány kis interface és adatobjektum; ennél a méretnél külön hálózati szolgáltatások működtetése nem lenne indokolt.
 
-\textbf{Standalone WebAssembly.} Az egygépes, körökre osztott játék nem igényel központi állapotot. A választás egyszerű statikus telepítést és telepítés nélküli böngészős használatot ad. Korlátja, hogy a mentés böngészőhöz és originhez kötött, az állapot pedig kliensoldalon módosítható. A megoldás nem nyújt többeszközös szinkronizálást vagy szerveroldali csalásvédelmet.
+\textbf{Standalone WebAssembly.} Az egygépes körökre osztott játék nem igényel központi állapotot. A választás egyszerű statikus telepítést és telepítés nélküli böngészős használatot ad. Hátránya hogy a mentés böngészőhöz és originhez kötött, az állapot pedig kliensoldalon módosítható. A megoldás nem nyújt többeszközös szinkronizálást vagy szerveroldali csalásvédelmet.
 
-\textbf{Facade: \code{IGameController}.} A UI egyetlen belépési ponton indít játékot, választ színt, ment és folytat. A \code{GameController} fogja össze a szabályokat, stratégiát és tárolást, így a komponensnek nem kell ezek hívási sorrendjét ismernie. Ez nem MVC-controller: Blazor-komponensből hívott alkalmazásszolgáltatás.
+\textbf{Facade: \code{IGameController}.} A UI egyetlen belépési ponton indít játékot, választ színt, ment és folytatja a játékot. A \code{GameController} fogja össze a szabályokat, stratégiát és tárolást, így a komponensnek nem kell ezek hívási sorrendjét ismernie. Ez nem MVC-controller: Blazor-komponensből hívott alkalmazásszolgáltatás.
 
-\textbf{Strategy: \code{IComputerStrategy}.} A színválasztási döntés elkülönül a lépés végrehajtásától. Jelenleg egy mohó implementáció van; más döntési algoritmus azonos interfész mögé helyezhető. A közös \code{ApplyMove} használata biztosítja, hogy a szimuláció és a tényleges foglalás ugyanazt a szabályt alkalmazza.
+\textbf{Strategy: \code{IComputerStrategy}.} A színválasztás döntése elkülönül a lépés végrehajtásától. Jelenleg egy mohó implementáció van; más döntési algoritmus azonos interface mögé helyezhető. A közös \code{ApplyMove} használata biztosítja, hogy a szimuláció és a tényleges foglalás ugyanazt a szabályt alkalmazza.
 
 \textbf{Tárolási adapter.} A \code{BrowserGameSaveStore} valósítja meg a \code{IGameSaveStore} portot. Az alkalmazásréteg snapshotot ad át, nem JavaScript-hívásokat hajt végre. A JSON-formátum és a böngészős I/O külön osztályban van, ezért a codec szövegekkel, az adapter pedig helyettesített JS runtime-mal tesztelhető. Ehhez az egyetlen mentési helyhez egy általános Repository vagy ORM további hasznos viselkedést nem adna.
 
@@ -126,9 +122,9 @@ Web & \code{App.razor}: képernyők, eseménykezelők és SVG; \code{Program.cs}
 \caption{Az adatmodell fő kapcsolatai; a nyilak adatmező-hivatkozások, nem öröklések.}
 \end{figure}
 
-A mező színe és tulajdonosa külön adat. Azonos szín nem jelent azonos tulajdonost, egy semleges mezőnek pedig nincs tulajdonosa. A \code{CellState.Id = row * 12 + column}; a játékosazonosító a résztvevőlista indexe. A pontszám nem külön módosított számláló: a Rules a tulajdonosazonosítók megszámolásával számítja. A \code{GameView} ennek megjelenítési vetületét tartalmazza; Setup állapotban nincs benne \code{GameState}.
+A mező színe és tulajdonosa külön adat. Azonos szín nem jelent azonos tulajdonost, egy semleges mezőnek pedig nincs tulajdonosa. A \code{CellState.Id = row * 12 + column}; a játékosazonosító a résztvevőlista indexe. A pontszám nem külön módosított számláló: a Rules a tulajdonosazonosítók megszámolásával számítja. A \code{GameView} a UI számára szükséges adatokat tartalmazza; Setup állapotban nincs benne \code{GameState}.
 
-A \code{ViewToken} sessionazonosítót és revisiont tartalmaz. Új játék új sessiont kap; a közzétett állapotváltozások revisionje növekszik. A controller a színválasztás és mentés tokenjét a jelenlegivel hasonlítja össze. Ez az elavult parancsok kiszűrését szolgálja, nem felhasználó-hitelesítés.
+A \code{ViewToken} sessionazonosítót és revisiont tartalmaz. Új játék új sessiont kap. A közzétett állapotváltozások revisionje növekszik. A controller a színválasztás és mentés tokenjét a jelenlegivel hasonlítja össze. Ez az elavult parancsok kiszűrését szolgálja, nem felhasználó-hitelesítés.
 
 \subsection{Generálás és hexszomszédság}
 A \code{Create} ellenőrzi a résztvevőket, seedelt \code{Random} példánnyal megkeveri a palettát és eltérő kezdőszíneket rendel a játékosokhoz, majd véletlenszerűen színezi a táblát. A kezdőcellák színét a játékosokéhoz igazítja, végül befoglalja a kezdőponttal összefüggő azonos színű komponenst. A kezdőmezőket a jelenlegi kód játékosszám szerint választja: kettőnél \code{[0,119]}, háromnál \code{[0,11,119]}, négynél \code{[0,11,108,119]}. Ez a konkrét sorrend eltér a korábbi munkaterv sorrendjétől; a modell validálása is ezeket a kódbeli pozíciókat várja.
@@ -201,18 +197,18 @@ E korlátok miatt a követelmények teljes körű teljesítését önmagában a 
 
 \section{Tesztelési terv és ellenőrzési bizonyíték}
 \subsection{Szintek és tesztkörnyezet}
-A .NET-tesztek xUnit alapúak, a komponensvizsgálatok bUnitot használnak. A \code{tests/TerritoryCapture.TestSupport} kézzel összeállított fixture-öket és helyettesítő függőségeket ad. A unit teszt azt a komponenst vizsgálja, amelynek a valós osztályát példányosítja; egy fake szabálymotorral futó controller-teszt nem bizonyítja a foglalási algoritmus helyességét.
+A .NET-tesztek xUnit alapúak, a komponensvizsgálatok bUnitot használnak. A \code{tests/TerritoryCapture.TestSupport} kézzel összeállított fixture-öket és test double-öket ad. A unit teszt azt a komponenst vizsgálja, amelynek a valós osztályát példányosítja; egy fake szabálymotorral futó controller-teszt nem bizonyítja a foglalási algoritmus helyességét.
 
 \begin{tabularx}{\linewidth}{@{}lY@{}}\toprule
 Tesztprojekt & Fő forgatókönyvek \\\midrule
 Rules.Tests & Páros/páratlan sor szomszédai, generálás, láncfoglalás, ellenfélblokkolás, nulla nyereség, immutable bemenet, győzelem, állapotvalidálás.\\
-Application.Tests & Start, emberi kör, token, reset, gépi ciklus, mentési feltételek, invalid visszatöltés; jellemzően helyettesített függőségekkel.\\
+Application.Tests & Start, emberi kör, token, reset, gépi ciklus, mentési feltételek, invalid visszatöltés; jellemzően test double-ökkel.\\
 Infrastructure.Tests & Maximális teljes nyereség, palettaholtverseny, JSON round-trip, hibás/verziós adat, mérethatár, JS- és kvótahiba, cancellation.\\
 Web.Tests & Controller nélküli képernyő, Debug preview, Release-ből kihagyott demoosztály. Nem teljes UI acceptance suite.\\
 Integration.Tests & Jelenleg a döntetlen fixture adatainak ellenőrzése; nem teljes valós komponensintegráció.\\\bottomrule
 \end{tabularx}
 
-Két Playwright-projekt van a \code{tests/browser} alatt. Az infrastructure projekt a külön \code{BrowserHarness} publikált alkalmazásán a valódi codecet, tárolót és JS interopot vizsgálja, helyettesített játékszabályokkal. Az application projekt a valódi publikált játék emberi lépését, gépi körét és mentés/folytatás folyamatát célozza. A két suite bizonyító ereje eltér; a harness nem a telepítendő játék. A browser-tesztek parancsai és DOM-elvárásai a \code{tests/browser/README.md} fájlban találhatók.
+Két Playwright-projekt van a \code{tests/browser} alatt. Az infrastructure projekt a külön \code{BrowserHarness} publikált alkalmazásán a valódi codecet, tárolót és JS interopot vizsgálja, fake szabálymotorral. Az application projekt a valódi publikált játék emberi lépését, gépi körét és mentés/folytatás folyamatát célozza. A két suite bizonyító ereje eltér; a harness nem a telepítendő játék. A browser-tesztek parancsai és DOM-elvárásai a \code{tests/browser/README.md} fájlban találhatók.
 
 \subsection{Reprodukálható ellenőrzés}
 A repository gyökeréből:
@@ -221,21 +217,7 @@ dotnet restore TerritoryCapture.sln --locked-mode
 dotnet build TerritoryCapture.sln -c Release --no-restore
 dotnet test TerritoryCapture.sln -c Release --no-build --no-restore
 \end{commands}
-A PR-workflow ugyanezt a fő útvonalat ellenőrzi, valamint a Blazor toolchain eltérő alapértékeire locked-restore regressziós vizsgálatot végez. A CI-konfiguráció megléte nem egy konkrét távoli futás eredménye.
-
-\textbf{Ellenőrzési állapot, 2026. november 27.:} a locked restore után futtatott \code{dotnet test TerritoryCapture.sln --configuration Release --no-restore} sikeresen lefordította a solutiont, és 128 teszteset teljesült: Rules 58, Application 16, Infrastructure 51, Integration 1, Web 2; hibás és kihagyott eset nem volt. A futtatási környezet Ubuntu 24.04, .NET SDK 10.0.402. Az eredmény a fenti komponenshatárok szerint értelmezendő, nem teljes browser acceptance igazolás. A browser suite és a Chrome/Edge kézi vizsgálat e dokumentumhoz nem került végrehajtásra. Ezeket nem tekintjük sikeresnek pusztán a tesztfájlok megléte alapján.
-
-\subsection{Kézi elfogadási forgatókönyvek}
-A publikált Release változaton ellenőrizendő:
-\begin{enumerate}
-\item Két emberi játékos indítása; szabályos színnel a teljes komponens foglalása, pontszám és kör frissülése.
-\item Ember--gép--gép konfiguráció; a gépi körök automatikusan lefutnak, ember nem léphet közben.
-\item Mentés emberi körben, lap újratöltése, folytatás; az összes cella, játékos és következő kör egyezik.
-\item Új játék gépi kör közben; az előző session eredménye nem kerül az új játékba, a régi mentés megmarad.
-\item Hiányzó, sérült és jövőbeli verziójú mentés; Setup használható marad, nincs részleges játékállapot. A jelenlegi összevont hibaüzenetet külön kell értékelni.
-\item Teljes foglalásnál lépések tiltása, helyes győztes vagy döntetlen, a végső tábla megőrzése. Előkészített állapot csak tesztharnessben használható, nincs produkciós állapotimport.
-\end{enumerate}
-A jegyzőkönyvben a böngésző pontos verzióját, környezetét, elvárt és kapott eredményt, valamint az esetleges hibát kell rögzíteni.
+A PR-workflow ugyanezt a fő útvonalat ellenőrzi, valamint a Blazor toolchain eltérő alapértékeire locked-restore regressziós vizsgálatot végez. A CI-konfiguráció megléte nem egy konkrét távoli futás eredménye..
 
 \section{Telepítési és futtatási dokumentáció}
 \subsection{Előfeltételek és konfiguráció}
@@ -282,21 +264,6 @@ A mentés az originhez (protokoll, host, port) és a böngészőprofilhoz kötö
 
 Gyökérútvonalra történő telepítést feltételez a \code{wwwroot/index.html} fájl \code{<base href="/">} beállítása. Alkönyvtáras telepítéshez a base útvonalat és a host beállításait össze kell hangolni. Hiányzó statikus assetnél a böngésző Network panelje, illetve konzolja segít; storage-hibánál a böngésző tárolási engedélyeit és kvótáját kell ellenőrizni.
 
-\subsection{Beadandó csomag}
-A házifeladat-útmutató szerinti csomagnak külön azonosíthatóan tartalmaznia kell a követelményspecifikációt, ezt a rendszertervet és telepítési leírást, valamint a megvalósított rendszer forrását és publikált bináris/statikus állományait. A PDF-ek elkészítése önmagában nem helyettesíti a futtatható rendszer átadását. E dokumentum fordítása a repository gyökeréből:
-\begin{commands}
-latexmk -cd -pdf -interaction=nonstopmode -halt-on-error \
-  -outdir=build docs/rendszerterv.tex
-\end{commands}
-Az eredmény \code{docs/build/rendszerterv.pdf}. A specifikáció külön fordítható a meglévő \code{make -C docs} paranccsal. A bemutatást az útmutató szerint a feltöltés előtt kell megtartani, előzetesen egyeztetett időpontban.
-
-\section{Továbbfejlesztési lehetőségek és befejezés}
-Elsőbbséget élvez a \ref{sec:limits}. szakaszban felsorolt korlátok rendezése és a valós komponensekkel végzett elfogadási vizsgálat. Ezután a UI kisebb komponensekre bontása, látható tulajdonosjelölések és jobb billentyűzetes használat javítaná a karbantarthatóságot és hozzáférhetőséget. Új stratégia az \code{IComputerStrategy} mögött illeszthető be. Több mentési hely vagy export a tárolási szerződés és UI bővítését, sémafrissítés verziózott migrációt igényel.
-
-A hálózati játék már lényeges architekturális változás: szerveroldali hiteles állapotot, játékosazonosítást és konkurens parancskezelést kívánna. Nem tekinthető pusztán a localStorage-adapter cseréjének.
-
-A választott rétegezés a helyi játék igényeihez igazodik: a szabályok függetlenek a felülettől és tárolástól, a facade összefogja az alkalmazásműveleteket, a Strategy külön kezeli a gépi döntést. A dokumentált függőségek és a tesztelési határok egyértelművé teszik, mely komponens milyen működésért felel és mely állítások igényelnek még integrációs bizonyítékot.
-
 \section*{Fogalomtár}\addcontentsline{toc}{section}{Fogalomtár}
 \begin{tabularx}{\linewidth}{@{}lY@{}}\toprule
 Fogalom & Jelentés ebben a rendszerben \\\midrule
@@ -308,12 +275,4 @@ BFS & Sor alapú szélességi bejárás a hexgráf összefüggő részeinek kere
 Origin & A böngészős tárolót elválasztó protokoll--host--port hármas.\\
 Fixture / test double & Előre ismert tesztadat / egy függőség tesztbeli helyettesítője.\\\bottomrule
 \end{tabularx}
-
-\section*{Hivatkozások}\addcontentsline{toc}{section}{Hivatkozások}
-\begin{enumerate}
-\item \emph{Szoftverarchitektúrák (VIAUMA21) házi feladat útmutató}, 2026. Helyi forrás: \code{HaziFeladatHallgatoiUtmutato_2026.pdf}, különösen 4.1--4.2. és 5.2--5.3. pont.
-\item \emph{Szoftverarchitektúrák -- Dokumentálás}, 2026. Helyi forrás: \code{09.eloadas2026_Dokumentalas.pdf}; statikus/dinamikus nézetek, algoritmusok, tesztelés és telepítés dokumentálása.
-\item A projekt követelményspecifikációja: \code{docs/specification.tex}.
-\item A vizsgált implementáció: \code{src/TerritoryCapture.*}; tesztek: \code{tests}; toolchain: \code{global.json}, \code{Directory.Build.props}, \code{Directory.Build.targets}.
-\end{enumerate}
 \end{document}
