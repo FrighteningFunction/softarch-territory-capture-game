@@ -29,3 +29,6 @@ artifacts/
 
 # Private architecture presentation preparation
 /docs/bemutato-felkeszules_notes.md
+# archives
+*.gz
+*.zip

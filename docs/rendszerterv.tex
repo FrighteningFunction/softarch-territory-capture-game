@@ -66,7 +66,7 @@ A pálya 12 oszlopból és 10 sorból, összesen 120 mezőből áll. A hat szín
 
 \section{Architekturális nézetek és döntések}
 \subsection{Logikai rétegek és projektfüggőségek}
-A rendszer legalább három logikai réteget különít el: megjelenítés, alkalmazásvezérlés és játéklogika. Ezeket infrastruktúra-adapter és közös Contracts assembly egészíti ki. A projekt és a réteg fogalma nem azonos: öt production projekt van, de a Contracts nem külön üzleti feldolgozási lépcső.
+A rendszer legalább három logikai réteget különít el: megjelenítés, alkalmazásvezérlés és játéklogika. Ezeket infrastruktúra-adapter és közös Contracts assembly egészíti ki. A projekt és a réteg fogalma nem azonos: öt projekt van, de a Contracts nem külön üzleti feldolgozási lépcső.
 
 \begin{figure}[htbp]\centering
 \begin{tikzpicture}[font=\small,box/.style={draw,rounded corners,align=center,text width=38mm,minimum height=12mm},a/.style={-{Latex}}]
@@ -93,6 +93,45 @@ Application & \code{GameController.cs}: az aktív session, parancsfogadás, view
 Infrastructure & \code{GreedyComputerStrategy.cs}; \code{BrowserGameSaveStore.cs}; az aktív \code{GameSnapshotJsonCodec.cs}; DI-extension. A külön \code{GameSnapshotCodec.cs} a jelenlegi production tárolási útvonalon nincs használatban.\\
 Web & \code{App.razor}: képernyők, eseménykezelők és SVG; \code{Program.cs}: DI; \code{wwwroot}: HTML, CSS és statikus tartalom.\\\bottomrule
 \end{tabularx}
+
+\subsection{UML-osztálydiagram}
+
+A \ref{fig:uml-classes}. ábrán az \code{App} az \code{IGameController} interface-en keresztül éri el a játékállást és küldi el a játékos parancsait. A \code{GameController} a konstruktorában kap egy szabálymotort, egy színválasztási stratégiát és egy mentési adaptert. A gépi stratégia a döntéshez paraméterként kapja meg a szabálymotort.
+
+\begin{figure}[htbp]\centering
+\begin{tikzpicture}[
+  font=\small, typ/.style={draw,fill=white,inner sep=0pt},
+  assoc/.style={-{Straight Barb[length=2mm]}},
+  impl/.style={dashed,-{Triangle[open,length=3mm,width=2.5mm]}},
+  dep/.style={dashed,-{Straight Barb[length=2mm]}}]
+\newcommand{\iface}[2]{\begin{tabular}{c}
+  \guillemotleft interface\guillemotright\\\textbf{#1}\\\hline
+  \multicolumn{1}{l}{\strut\ttfamily\footnotesize #2}\end{tabular}}
+\newcommand{\cls}[1]{\makebox[0pt]{}\hspace{2mm}\strut\textbf{#1}\hspace{2mm}\makebox[0pt]{}}
+\node[typ] (ui) at (-5,0) {\cls{App}};
+\node[typ] (facade) at (0,0) {\iface{IGameController}{+ View : GameView}};
+\node[typ] (ctl) at (0,-1.7) {\cls{GameController}};
+\node[typ] (rules) at (-5,-3.6) {\iface{IGameRules}{+ ApplyMove(\ldots)}};
+\node[typ] (strategy) at (0,-3.6) {\iface{IComputerStrategy}{+ ChooseColor(\ldots)}};
+\node[typ] (store) at (5,-3.6) {\iface{IGameSaveStore}{+ SaveAsync(\ldots)}};
+\node[typ] (engine) at (-5,-5.7) {\cls{GameRules}};
+\node[typ] (greedy) at (0,-5.7) {\cls{GreedyComputerStrategy}};
+\node[typ] (browser) at (5,-5.7) {\cls{BrowserGameSaveStore}};
+\node[typ] (codec) at (5,-6.9) {\cls{GameSnapshotJsonCodec}};
+\draw[assoc] (ui)--(facade);
+\draw[impl] (ctl)--(facade);
+\draw[assoc] (ctl.west)-|(rules.north);
+\draw[assoc] (ctl)--(strategy);
+\draw[assoc] (ctl.east)-|(store.north);
+\draw[impl] (engine)--(rules);
+\draw[impl] (greedy)--(strategy);
+\draw[impl] (browser)--(store);
+\draw[dep] (greedy.north west)--(rules.south east);
+\draw[assoc] (browser)--(codec);
+\end{tikzpicture}
+\caption{A játék fő osztályai és interface-ei. Az üres háromszög a megvalósított interface felé mutat. A folytonos nyíl tárolt objektumhivatkozást, a szaggatott, nyitott nyílhegyű nyíl a metódusparaméterből adódó függőséget jelöli. A dobozokban a fontosabb publikus tagok közül látható egy-egy példa.}
+\label{fig:uml-classes}
+\end{figure}
 
 \subsection{Miért ez az architektúra?}
 \textbf{Rétegezés és interface-ek.} A foglalási algoritmusnak nincs szüksége böngészőre, a UI-nak pedig nem kell ismernie a bejárás részleteit. Az elkülönítés lehetővé teszi a szabályok és a vezérlés célzott tesztelését, és csökkenti egy módosítás hatását. Az interface-eken átadott függőségek a dependency inversion elvét követik. A többlet néhány kis interface és adatobjektum; ennél a méretnél külön hálózati szolgáltatások működtetése nem lenne indokolt.
@@ -167,7 +206,7 @@ Az UI a facade metódusait hívja. A controller a \code{BuildGameView} segítsé
 \subsection{Gépi körök és új játék}
 A \code{CheckAndStartComputerRunner} gépi játékosnál aszinkron ciklust indít. A ciklus \code{Task.Delay(1, token)} hívással átadja a végrehajtást, meghívja a stratégiát, majd a szabálymotort és közzéteszi az új állapotot. Emberi körnél vagy befejezett játékban megáll. Ez kooperatív aszinkron működés, nem párhuzamos számítás.
 
-Új játék kezdeményezésekor a controller megszakítja az aktuális megszakítási tokent és új Setup view-t közöl új sessionazonosítóval. A gépi eredmény alkalmazása előtt a megszakítás jelzését és a session egyezését is ellenőrzi. Az új játék nem hív tárolótörlést. A gépi körben a view szabályos emberi színlistája üres; az \code{IsBusy} önmagában nem jelenti azt, hogy gépi kör van. A kivételt a controller háttérhibaként jelzi; az összes hibautat érintő garanciák korlátait a \ref{sec:limits}. szakasz írja le.
+Új játék kezdeményezésekor a controller megszakítja az aktuális cancellation tokent és új Setup view-t közöl új sessionazonosítóval. A gépi eredmény alkalmazása előtt a megszakítás jelzését és a session egyezését is ellenőrzi. Az új játék nem hív tárolótörlést. A gépi körben a view szabályos emberi színlistája üres; az \code{IsBusy} önmagában nem jelenti azt, hogy gépi kör van. A gépi kör feldolgozásakor fellépő váratlan kivételt a controller háttérhibaként jelzi.
 
 \subsection{Mentés, formátum és folytatás}
 A mentés csak futó játék emberi körében, két művelet között engedélyezett. A controller rögzíti a snapshotot és a view-ban jelzi a folyamatban lévő mentést. A tárolási adapter a \code{GameSnapshotJsonCodec} segítségével teljesen előállítja a JSON-t, majd egyetlen \code{localStorage.setItem} hívással lecseréli a régi értéket; nem törli előzetesen. A kulcs \code{territory-capture.save.v1}, a formátum verziója 1.
@@ -178,22 +217,11 @@ A codec külön DTO-kat és source-generated JSON-metaadatokat használ, így a 
 
 Folytatáskor a controller betölti a jelölt snapshotot, a szabálymotorral validálja, majd csak futó, emberi körben levő állapotot fogad el. Nem generálja újra a táblát. Az aktív pontszámok az állapotból újraszámolódnak. A localStorage írás megtörténhet akkor is, ha egy későbbi megszakítás miatt a hívó már nem kap sikeres visszajelzést; a megszakítás nem adatbázis-tranzakciós rollback.
 
-\section{Validálás, biztonság és ismert korlátok}
+\section{Validálás és biztonság}
 \subsection{Validálási határok}
 A Rules ellenőrzi a 120 cellát, sorrendjüket, azonosítóikat, a játékosokat és kezdőmezőket, a színek egyediségét, a tulajdonosok létezését és színegyezését, a területek összefüggőségét, a befoglalás lezártságát és a fázis/semleges mezők konzisztenciáját. A codec által olvasható JSON még nem feltétlenül érvényes játékállapot. Az Application külön ellenőrzi, hogy az adott parancs az aktuális képernyőn és körben engedélyezett-e.
 
 A rendszer helyi játék: nincs felhasználói fiók és nem kezel központi jogosultságot. Adatbázis hiányában SQL injection útvonal sincs. A kliensoldali mentés nem titkosított és nem hitelesített; saját böngészőadatainak manipulálását a rendszer nem tudja általánosan megakadályozni. Nyilvános telepítéshez HTTPS szükséges. A játékadat szöveges megjelenítése Blazor markupban történik; nincs felhasználói HTML-import.
-
-\subsection{Jelenlegi implementációs korlátok}\label{sec:limits}
-Az alábbiak a vizsgált forrás állapotára vonatkoznak, nem a kívánt működés átértelmezései:
-\begin{enumerate}
-\item A \code{ResumeAsync} minden tárolási hibát \code{MissingSave} eredményre képez, noha az adattárolási réteg külön hibakóddal jelzi a hiányzó mentést, a sérült adatot, az ismeretlen verziót és a hozzáférési hibát. A UI hibatérképe részletesebb a jelenleg továbbított információnál.
-\item A betöltés nem rögzít és nem ellenőriz sessionazonosítót az await után. Egy közben végrehajtott reset után késve beérkező betöltés új sessiont indíthat. Ez eltér a munkaterv késői eredményekre előírt védelmétől.
-\item A UI a színválasztás és a mentés eseménykezelőjében olvassa a controller aktuális tokenjét, nem a kirajzolt view tokenjét rögzíti. A controller tokenellenőrzése létezik, de a teljes UI-oldali elavultkattintás-védelem így nem igazolt. A színválasztás visszaadott hibaeredményét a komponens nem jeleníti meg.
-\item Gépi kivétel esetén a view háttérhibát tartalmaz, de a view-előállítás nem tilt minden parancsot kizárólag e hiba alapján; hibás szabályeredménynél a gépi ciklus egyszerűen megáll. Nem állítható teljes, resetig tartó hibazárolás.
-\item A felület jelenleg angol szövegeket használ, a tulajdonosazonosító SVG-tooltipban olvasható, és a browser integrációs tesztekhez előírt \code{data-testid} attribútumok hiányoznak. A teljes hozzáférhetőségi és browser acceptance megfelelés nem igazolt.
-\end{enumerate}
-E korlátok miatt a követelmények teljes körű teljesítését önmagában a projektstruktúra vagy a unit tesztek megléte nem bizonyítja.
 
 \section{Tesztelési terv és ellenőrzési bizonyíték}
 \subsection{Szintek és tesztkörnyezet}
